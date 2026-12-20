@@ -1,0 +1,202 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+<meta charset="utf-8">
+<title>Pembaca Suhu CYL01–CYL16</title>
+<meta name="claude:search" content="Aplikasi web untuk membaca angka suhu silinder CYL01 sampai CYL16 dari video rekaman layar LCD panel monitor temperatur mesin. Unggah video, aplikasi mengambil frame, membaca layar hijau, lalu menampilkan hasil sebagai tabel dan teks yang bisa disalin. Mirip alat OCR atau pencatat data panel mesin.">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<style>
+:root{--bg:#f4f6f1;--card:#fff;--tx:#1b1f1a;--mu:#66705d;--ln:#dce1d4;--ac:#2f7d32;--on:#fff;--warn:#a85f00;--bad:#b3261e;color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){--bg:#12150f;--card:#1b2019;--tx:#e8ece2;--mu:#9aa48e;--ln:#2d3429;--ac:#7cd17f;--on:#0c1a0c;--warn:#ffb84d;--bad:#ff8a80;color-scheme:dark}}
+:root[data-theme="dark"]{--bg:#12150f;--card:#1b2019;--tx:#e8ece2;--mu:#9aa48e;--ln:#2d3429;--ac:#7cd17f;--on:#0c1a0c;--warn:#ffb84d;--bad:#ff8a80;color-scheme:dark}
+html{scroll-padding-top:env(safe-area-inset-top,0px)}
+body{margin:0;background:var(--bg);color:var(--tx);font:16px/1.5 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}
+main{max-width:720px;margin:0 auto;padding:20px 16px 40px}
+h1{font-size:1.4rem;margin:0 0 4px}h2{font-size:1rem;margin:0 0 12px}
+.sub,.hint{color:var(--mu);font-size:.9rem;margin:0}
+.card{background:var(--card);border:1px solid var(--ln);border-radius:14px;padding:16px;margin-top:16px}
+button,.btn,select{font:inherit;border-radius:10px;border:1px solid var(--ln);background:var(--card);color:var(--tx);padding:10px 14px;cursor:pointer}
+.pri{background:var(--ac);color:var(--on);border-color:var(--ac);font-weight:600}
+button:disabled{opacity:.5;cursor:not-allowed}
+.row{display:flex;flex-wrap:wrap;gap:10px;align-items:center}
+input[type=file]{display:none}
+video{width:100%;max-height:240px;margin-top:12px;border-radius:10px;background:#000}
+.bar{height:8px;border-radius:99px;background:var(--ln);margin-top:14px;overflow:hidden}
+.bar i{display:block;height:100%;width:0;background:var(--ac);transition:width .2s}
+#msg{margin:10px 0 0;font-size:.92rem;color:var(--mu);min-height:1.4em}
+table{width:100%;border-collapse:collapse;font-variant-numeric:tabular-nums}
+th{text-align:left;font-weight:600;padding:5px 0;width:34%}td{padding:4px 0}
+td input{width:5.5em;font:inherit;padding:6px 8px;border-radius:8px;border:1px solid var(--ln);background:var(--bg);color:var(--tx)}
+.st{font-size:.82rem;text-align:right;color:var(--mu)}.st.ok{color:var(--ac)}.st.warn{color:var(--warn)}.st.bad{color:var(--bad)}
+textarea{width:100%;box-sizing:border-box;height:240px;margin-top:12px;font:.95rem/1.5 ui-monospace,Menlo,Consolas,monospace;padding:10px;border-radius:10px;border:1px solid var(--ln);background:var(--bg);color:var(--tx);resize:vertical}
+label.ck{display:flex;gap:6px;align-items:center;font-size:.92rem}
+</style>
+</head>
+<body>
+<main>
+<h1>Pembaca Suhu CYL01–CYL16</h1>
+<p class="sub">Unggah video layar monitor suhu. Angka di samping CYL01–CYL16 dibaca otomatis dan jadi teks yang bisa disalin.</p>
+
+<section class="card">
+<h2>1. Unggah video</h2>
+<div class="row">
+<label class="btn" for="file">Pilih video…</label><input id="file" type="file" accept="video/*">
+<span id="fname" class="hint">Belum ada file</span>
+</div>
+<video id="vid" controls muted playsinline preload="auto" hidden></video>
+<div class="row" style="margin-top:12px">
+<select id="step" aria-label="Ketelitian">
+<option value="0.5" selected>Akurat (2 frame/detik)</option>
+<option value="1">Cepat (1 frame/detik)</option>
+</select>
+<button id="go" class="pri" disabled>Mulai analisa</button>
+</div>
+<div class="bar"><i id="fill"></i></div>
+<p id="msg">Pilih video untuk memulai.</p>
+<p class="hint">Layar dibaca oleh Claude dari akun Anda, jadi setiap frame memakai kuota Claude Anda. Frame diproses di perangkat dan hanya potongan layar LCD yang dikirim.</p>
+</section>
+
+<section class="card">
+<h2>2. Hasil</h2>
+<table><tbody id="rows"></tbody></table>
+<p class="hint" style="margin-top:8px">Angka bisa diedit langsung jika ada yang salah baca. Hijau = konsisten di beberapa frame, oranye = perlu dicek.</p>
+<div class="row" style="margin-top:14px">
+<select id="fmt" aria-label="Format teks">
+<option value="line">Angka saja, satu per baris</option>
+<option value="tab">Angka dipisah tab (satu baris, untuk Excel)</option>
+<option value="comma">Angka dipisah koma (satu baris)</option>
+</select>
+<label class="ck"><input type="checkbox" id="avgc"> Tambahkan angka AVG di akhir</label>
+</div>
+<textarea id="out" readonly aria-label="Hasil teks"></textarea>
+<div class="row" style="margin-top:10px"><button id="copy" class="pri">Salin teks</button></div>
+</section>
+</main>
+
+<script>
+const $=s=>document.querySelector(s);
+const vid=$('#vid'),go=$('#go'),msg=$('#msg'),fill=$('#fill'),fmt=$('#fmt'),out=$('#out'),avgc=$('#avgc');
+const ids=['AVG.'];for(let i=1;i<=16;i++)ids.push('CYL'+String(i).padStart(2,'0'));
+const rows=[];let url=null,ctl=null,running=false;
+
+// Tabel hasil: rows[0]=AVG, rows[1..16]=CYL01..CYL16
+[...Array(16).keys()].map(k=>k+1).concat([0]).forEach(i=>{
+  const tr=document.createElement('tr');
+  tr.innerHTML='<th scope="row"></th><td><input inputmode="numeric" maxlength="4"></td><td class="st">–</td>';
+  tr.firstChild.textContent=ids[i];
+  const r=rows[i]={inp:tr.querySelector('input'),st:tr.querySelector('.st'),vals:[]};
+  r.inp.setAttribute('aria-label','Suhu '+ids[i]);
+  r.inp.oninput=()=>{r.inp.dataset.edited=1;r.st.textContent='diedit';r.st.className='st ok';text()};
+  $('#rows').append(tr);
+});
+
+const mode=a=>{const c={};a.forEach(v=>c[v]=(c[v]||0)+1);let b=null,n=0;for(const k in c)if(c[k]>n){b=k;n=c[k]}return[b,n]};
+
+function text(){
+  const L=[];
+  for(let i=1;i<=16;i++)L.push(rows[i].inp.value.trim()||'-');
+  if(avgc.checked)L.push(rows[0].inp.value.trim()||'-');
+  out.value=L.join(fmt.value==='line'?'\n':fmt.value==='tab'?'\t':', ');
+}
+function render(){
+  rows.forEach(r=>{
+    const [v,n]=mode(r.vals),t=r.vals.length;
+    if(r.inp.dataset.edited)return;
+    r.inp.value=v||'';
+    r.st.textContent=t?n+'/'+t+' frame':'tak terbaca';
+    r.st.className='st '+(!t?'bad':(n>=2&&n/t>=.7)?'ok':'warn');
+    r.st.title=t?[...new Set(r.vals)].join(', '):'';
+  });
+  text();
+}
+fmt.onchange=avgc.onchange=text;
+
+$('#file').onchange=e=>{
+  const f=e.target.files[0];if(!f)return;
+  if(url)URL.revokeObjectURL(url);
+  url=URL.createObjectURL(f);vid.src=url;vid.hidden=false;
+  $('#fname').textContent=f.name;go.disabled=true;msg.textContent='Memuat video…';
+};
+vid.onloadedmetadata=()=>{go.disabled=false;msg.textContent='Video siap ('+vid.duration.toFixed(1)+' detik). Tekan “Mulai analisa”.'};
+vid.onerror=()=>{if(url)msg.textContent='Video tidak bisa dibuka. Coba format MP4 (H.264).'};
+
+const seek=t=>new Promise(ok=>{
+  const h=()=>{vid.removeEventListener('seeked',h);clearTimeout(to);ok()};
+  const to=setTimeout(h,4000);vid.addEventListener('seeked',h);vid.currentTime=t;
+});
+const det=document.createElement('canvas'),dx=det.getContext('2d',{willReadFrequently:true});
+// Cari area LCD hijau-limau, potong, lalu jadikan JPEG
+async function grab(){
+  const W=vid.videoWidth,H=vid.videoHeight,s=Math.min(1,320/W);
+  det.width=Math.round(W*s);det.height=Math.round(H*s);
+  dx.drawImage(vid,0,0,det.width,det.height);
+  const d=dx.getImageData(0,0,det.width,det.height).data;
+  let x0=1e9,y0=1e9,x1=-1,y1=-1,n=0;
+  for(let y=0;y<det.height;y++)for(let x=0;x<det.width;x++){
+    const i=(y*det.width+x)*4,r=d[i],g=d[i+1],b=d[i+2];
+    if(g>150&&g>r+25&&r>70&&b<g-90){n++;if(x<x0)x0=x;if(x>x1)x1=x;if(y<y0)y0=y;if(y>y1)y1=y}
+  }
+  if(n<det.width*det.height*.02)return null;
+  const px=.05*det.width,py=.05*det.width;
+  const sx=Math.max(0,(x0-px)/s),sy=Math.max(0,(y0-py)/s);
+  const sw=Math.min(W-sx,(x1-x0+2*px)/s),sh=Math.min(H-sy,(y1-y0+2*py)/s);
+  const c=document.createElement('canvas');c.width=640;c.height=Math.round(640*sh/sw);
+  c.getContext('2d').drawImage(vid,sx,sy,sw,sh,0,0,c.width,c.height);
+  return new Promise(ok=>c.toBlob(ok,'image/jpeg',.9));
+}
+const ask=n=>`Kamu membaca foto layar LCD hijau dari panel monitor suhu mesin (CAT). Ada ${n} gambar, berurutan nomor 1 sampai ${n}. Tiap gambar menampilkan 2 baris teks. Baris 1 biasanya "CYLnn ddd°C" (nn = 01 sampai 16, suhu 3 digit). Baris 2 biasanya "AVG. ddd°C". Gambar agak buram: baca setiap digit dengan teliti dan bedakan 0/8, 1/7, 3/8, 5/6. Jika sebuah baris tidak terbaca atau layar sedang berganti, isi null. Jawab HANYA dengan JSON array, satu objek per gambar, contoh: [{"i":1,"l1":"CYL01 643","l2":"AVG. 628"}]. Salin teks persis seperti terlihat, tanpa simbol derajat.`;
+
+function ingest(arr){
+  if(!Array.isArray(arr))return;
+  arr.forEach(o=>{
+    const m=/CYL\s*0?(\d{1,2})\D{0,4}?(\d{3})/i.exec(String(o&&o.l1||''));
+    if(m&&+m[1]>=1&&+m[1]<=16)rows[+m[1]].vals.push(m[2]);
+    const a=/(\d{3})/.exec(String(o&&o.l2||''));
+    if(a&&/AVG/i.test(o.l2))rows[0].vals.push(a[1]);
+  });
+}
+const fatal=['not_granted','sampling_disabled','not_declared','capability_disabled','capability_removed','images_unavailable'];
+
+go.onclick=async()=>{
+  if(running){ctl.abort();return}
+  const sample=await (window.claude&&window.claude.use?claude.use('sample'):null);
+  if(!sample){msg.textContent='Fitur pembaca tidak tersedia di tampilan ini. Buka halaman ini lewat claude.ai.';return}
+  let max=6;
+  try{const l=await sample.limits();if(!l.images){msg.textContent='Pengiriman gambar ke Claude tidak tersedia di tampilan ini.';return}max=Math.min(8,l.images.maxCount||6)}catch(e){}
+  running=true;ctl=new AbortController();go.textContent='Hentikan';
+  rows.forEach(r=>{r.vals=[];delete r.inp.dataset.edited;r.inp.value=''});render();
+  try{
+    vid.pause();const step=+$('#step').value,blobs=[];
+    const total=Math.floor((vid.duration-.1)/step)+1;
+    for(let k=0;k<total&&!ctl.signal.aborted;k++){
+      await seek(.1+k*step);const b=await grab();if(b)blobs.push(b);
+      fill.style.width=(30*(k+1)/total)+'%';msg.textContent='Mengambil frame '+(k+1)+'/'+total+'…';
+    }
+    if(!blobs.length){msg.textContent='Layar LCD hijau tidak ditemukan di video ini.';return}
+    let done=0,fail=0;
+    for(let k=0;k<blobs.length&&!ctl.signal.aborted;k+=max){
+      const part=blobs.slice(k,k+max);
+      msg.textContent='Membaca layar… '+done+'/'+blobs.length+' frame (menunggu Claude)';
+      try{ingest(await sample.json(ask(part.length),{images:part,cache:false,signal:ctl.signal}))}
+      catch(e){
+        if(e.code==='cancelled')break;
+        if(fatal.includes(e.code)){msg.textContent='Izin ke Claude ditolak atau tidak tersedia, jadi video tidak bisa dibaca.';return}
+        if(e.code==='rate_limited'){msg.textContent='Batas pemakaian tercapai. Hasil sementara ditampilkan; coba lagi nanti.';return}
+        fail++;
+      }
+      done+=part.length;fill.style.width=(30+70*done/blobs.length)+'%';render();
+    }
+    msg.textContent=ctl.signal.aborted?'Dihentikan. Hasil sementara ditampilkan.':'Selesai. Periksa baris oranye atau merah, lalu salin teksnya.'+(fail?' ('+fail+' kelompok frame gagal dibaca.)':'');
+  }catch(e){msg.textContent='Terjadi kesalahan saat memproses video.'}
+  finally{running=false;go.textContent='Mulai analisa';render()}
+};
+
+$('#copy').onclick=async()=>{
+  const b=$('#copy');
+  try{await navigator.clipboard.writeText(out.value)}catch(e){out.removeAttribute('readonly');out.select();document.execCommand('copy');out.setAttribute('readonly','')}
+  b.textContent='Tersalin ✓';setTimeout(()=>b.textContent='Salin teks',1500);
+};
+text();
+</script>
+</body>
+</html>
